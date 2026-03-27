@@ -3,555 +3,635 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>War Room — Plano de Ações</title>
+<title>War Room</title>
 <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
 <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
 <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 <style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-  :root {
-    --bg0: #ffffff; --bg1: #f5f4f0; --bg2: #eeede8;
-    --t0: #1a1a18; --t1: #5a5a56; --t2: #8a8a84;
-    --border: rgba(0,0,0,0.1); --border2: rgba(0,0,0,0.18);
-    --radius: 8px; --radius-lg: 12px;
-    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg0: #1c1c1a; --bg1: #252522; --bg2: #2e2e2b;
-      --t0: #e8e6df; --t1: #9a9890; --t2: #6a6a62;
-      --border: rgba(255,255,255,0.1); --border2: rgba(255,255,255,0.18);
-    }
-  }
-  body { font-family: var(--font); background: var(--bg1); color: var(--t0); font-size: 14px; }
-  input, select, button, textarea {
-    font-family: var(--font); font-size: 13px; color: var(--t0);
-    background: var(--bg0); border: 0.5px solid var(--border2);
-    border-radius: var(--radius); padding: 7px 10px; outline: none;
-  }
-  input:focus, select:focus, textarea:focus { border-color: #378ADD; }
-  button { cursor: pointer; transition: opacity .15s, background .15s; }
-  button:hover { opacity: .85; }
-  button:disabled { opacity: .4; cursor: not-allowed; }
-  a { color: #378ADD; }
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg0:#fff;--bg1:#f5f4f0;--bg2:#eeedea;
+  --t0:#1a1a18;--t1:#5a5a56;--t2:#9a9890;
+  --bd:rgba(0,0,0,0.09);--bd2:rgba(0,0,0,0.16);
+  --blue:#378ADD;--green:#1D9E75;--amber:#BA7517;--red:#E24B4A;--purple:#7F77DD;
+  --r:8px;--rlg:12px;
+}
+@media(prefers-color-scheme:dark){:root{
+  --bg0:#1c1c1a;--bg1:#242422;--bg2:#2c2c29;
+  --t0:#e8e6df;--t1:#9a9890;--t2:#6a6862;
+  --bd:rgba(255,255,255,0.08);--bd2:rgba(255,255,255,0.15);
+}}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg1);color:var(--t0);font-size:14px}
+input,select,button,textarea{font-family:inherit;font-size:13px;color:var(--t0);background:var(--bg0);border:0.5px solid var(--bd2);border-radius:var(--r);padding:7px 11px;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--blue)}
+button{cursor:pointer;transition:opacity .15s}
+button:hover{opacity:.82}
+button:disabled{opacity:.38;cursor:not-allowed}
+.card{background:var(--bg0);border:0.5px solid var(--bd);border-radius:var(--rlg);padding:16px 18px}
+.label{font-size:11px;font-weight:500;letter-spacing:.7px;text-transform:uppercase;color:var(--t2);margin-bottom:10px}
 </style>
 </head>
 <body>
 <div id="root"></div>
 <script type="text/babel">
-const { useState, useEffect, useRef, useCallback } = React;
+const {useState,useEffect,useRef}=React;
 
-// ── palette ──────────────────────────────────────────────────────────────────
-const C = {
-  blue:   { bg:"#E6F1FB", text:"#0C447C", border:"#378ADD" },
-  teal:   { bg:"#E1F5EE", text:"#085041", border:"#1D9E75" },
-  amber:  { bg:"#FAEEDA", text:"#633806", border:"#BA7517" },
-  red:    { bg:"#FCEBEB", text:"#791F1F", border:"#E24B4A" },
-  gray:   { bg:"#F1EFE8", text:"#444441", border:"#888780" },
+// ── utils ─────────────────────────────────────────────────────────────────────
+const cn=v=>{
+  if(v==null||v==="") return null;
+  const s=String(v).replace(/R\$\s*/g,"").replace(/\./g,"").replace(",",".").replace(/%/,"").trim();
+  const n=parseFloat(s);return isNaN(n)?null:n;
 };
-const SERIES_COLORS = ["#378ADD","#1D9E75","#D85A30","#D4537E","#7F77DD","#BA7517"];
+const fBRL=v=>v==null?"—":"R$\u00a0"+Number(v).toLocaleString("pt-BR",{minimumFractionDigits:0,maximumFractionDigits:0});
+const fPct=v=>v==null?"—":(Math.abs(v)<2?v.toFixed(2):v.toFixed(1))+"%";
+const fNum=v=>v==null?"—":Number(v).toLocaleString("pt-BR");
+const fAuto=v=>{if(v==null)return "—";if(String(v).includes("R$"))return fBRL(cn(v));if(String(v).includes("%"))return fPct(cn(v));return fNum(cn(v));};
 
-// ── helpers ──────────────────────────────────────────────────────────────────
-const pct = (cur, ini, goal) => {
-  if (+goal === +ini) return 100;
-  return Math.max(0, Math.min(100, Math.round(((+cur - +ini) / (+goal - +ini)) * 100)));
+// data registrada = dia da leitura; dado é do dia anterior
+const diaAnterior=s=>{
+  if(!s)return "—";
+  let d;
+  if(/^\d{2}\/\d{2}\/\d{4}$/.test(s)){const[dd,mm,yyyy]=s.split("/");d=new Date(+yyyy,+mm-1,+dd);}
+  else d=new Date(s);
+  if(isNaN(d))return s;
+  d.setDate(d.getDate()-1);
+  return d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"});
 };
-const avgPct = (metrics, latest) => {
-  if (!metrics?.length) return 0;
-  const ps = metrics.map(m => pct(latest?.[m.name] ?? +m.current, +m.current, +m.goal));
-  return Math.round(ps.reduce((a,b) => a+b, 0) / ps.length);
-};
-const getStatus = (action, latest) => {
-  const p = avgPct(action.metrics, latest);
-  if (p >= 100) return "Concluído";
-  if (!action.deadline) return "Pendente";
-  const today = new Date(), dl = new Date(action.deadline);
-  if (dl < today) return "Atrasado";
-  const daysLeft = (dl - today) / 86400000;
-  const totalDays = Math.max(1, (dl - new Date(action.startDate || action.deadline)) / 86400000);
-  const elapsed = 1 - daysLeft / totalDays;
-  if (p < elapsed * 65) return "Em risco";
-  return "No prazo";
-};
-const statusColor = s => ({ "Concluído":"teal","No prazo":"blue","Em risco":"amber","Atrasado":"red","Pendente":"gray" }[s] || "gray");
 
-// ── components ───────────────────────────────────────────────────────────────
-function Badge({ s, small }) {
-  const c = C[statusColor(s)];
-  return <span style={{background:c.bg,color:c.text,border:`1px solid ${c.border}`,
-    fontSize:small?10:11,padding:small?"1px 6px":"2px 9px",borderRadius:4,fontWeight:500,whiteSpace:"nowrap"}}>{s}</span>;
+const stFromPct=p=>{
+  if(p==null)return"nd";
+  if(p>=100)return"meta";if(p>=85)return"ok";if(p>=65)return"risco";return"critico";
+};
+const ST={
+  meta:   {l:"Na meta",   bg:"#E1F5EE",c:"#085041",b:"#1D9E75"},
+  ok:     {l:"No prazo",  bg:"#E6F1FB",c:"#0C447C",b:"#378ADD"},
+  risco:  {l:"Em risco",  bg:"#FAEEDA",c:"#633806",b:"#BA7517"},
+  critico:{l:"Crítico",   bg:"#FCEBEB",c:"#791F1F",b:"#E24B4A"},
+  nd:     {l:"Sem dados", bg:"#F1EFE8",c:"#444441",b:"#888780"},
+};
+const Badge=({st,sm})=>{const c=ST[st]||ST.nd;return<span style={{background:c.bg,color:c.c,border:`1px solid ${c.b}`,fontSize:sm?10:11,padding:sm?"1px 6px":"2px 9px",borderRadius:4,fontWeight:500,whiteSpace:"nowrap"}}>{c.l}</span>;};
+const Bar=({p,h=5})=>{const pct=Math.min(100,Math.max(0,p||0));const col=pct>=100?"var(--green)":pct>=85?"var(--blue)":pct>=65?"var(--amber)":"var(--red)";return<div style={{background:"var(--bg2)",borderRadius:3,height:h,overflow:"hidden"}}><div style={{width:pct+"%",height:"100%",background:col,borderRadius:3,transition:"width .5s"}}/></div>;};
+
+function Spark({vals,color="var(--blue)",h=44,goal}){
+  const nums=(vals||[]).map(Number).filter(v=>!isNaN(v));
+  if(nums.length<2)return<span style={{fontSize:11,color:"var(--t2)"}}>sem histórico</span>;
+  const W=200,P=4,all=goal!=null?[...nums,goal]:nums;
+  const mn=Math.min(...all),mx=Math.max(...all),rng=mx-mn||1;
+  const cx=i=>P+(i/(nums.length-1))*(W-P*2);
+  const cy=v=>h-P-((v-mn)/rng)*(h-P*2);
+  const pts=nums.map((v,i)=>`${cx(i).toFixed(1)},${cy(v).toFixed(1)}`).join(" ");
+  const gy=goal!=null?cy(goal):null;
+  return<svg viewBox={`0 0 ${W} ${h}`} width="100%" height={h} style={{display:"block",overflow:"visible"}}>
+    {gy!=null&&<line x1={P} y1={gy.toFixed(1)} x2={W-P} y2={gy.toFixed(1)} stroke="var(--green)" strokeWidth="1.5" strokeDasharray="4 3" opacity=".65"/>}
+    <polyline points={pts} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round"/>
+    {nums.map((v,i)=><circle key={i} cx={cx(i).toFixed(1)} cy={cy(v).toFixed(1)} r={i===nums.length-1?3.5:2} fill={color}/>)}
+  </svg>;
 }
 
-function Bar({ p, h=6 }) {
-  const color = p>=100?"#1D9E75":p>=60?"#378ADD":p>=30?"#BA7517":"#E24B4A";
-  return (
-    <div style={{background:"var(--bg2)",borderRadius:3,height:h,overflow:"hidden"}}>
-      <div style={{width:`${Math.min(100,p||0)}%`,height:"100%",background:color,borderRadius:3,transition:"width .4s"}}/>
-    </div>
-  );
+// ── Sheets fetch ──────────────────────────────────────────────────────────────
+async function fetchRange(id,key,range){
+  const r=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(range)}?key=${key}`);
+  if(!r.ok){const e=await r.json();throw new Error(e.error?.message||"Erro ao acessar planilha");}
+  return(await r.json()).values||[];
+}
+function extractId(url){const m=url.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);return m?m[1]:url.trim();}
+
+// ── Parser das 3 abas ─────────────────────────────────────────────────────────
+// Aba "Objetivos": ID | Objetivo | KR Principal (nome do indicador na planilha macro) | Meta | Responsável
+// Aba "Ações":     ID | ID Objetivo | Ação | Responsável | Prazo | Indicadores (Nome:Meta:Unidade;...)
+// Aba "Lançamentos": Data | ID Ação | Indicador | Valor
+// Aba "Macro": aba horizontal com datas nas colunas (sua planilha atual)
+
+function parseObjetivos(rows){
+  return rows.slice(1).filter(r=>r[0]).map(r=>({
+    id:r[0]?.trim(),objetivo:r[1]?.trim()||"",
+    krNome:r[2]?.trim()||"",meta:cn(r[3]),responsavel:r[4]?.trim()||"",
+  }));
+}
+function parseAcoes(rows){
+  return rows.slice(1).filter(r=>r[0]).map(r=>({
+    id:r[0]?.trim(),objId:r[1]?.trim()||"",acao:r[2]?.trim()||"",
+    responsavel:r[3]?.trim()||"",prazo:r[4]?.trim()||"",
+    indicadores:(r[5]||"").split(";").map(s=>{
+      const[nome,meta,unidade]=s.split(":").map(x=>x?.trim());
+      return{nome:nome||"",meta:cn(meta),unidade:unidade||""};
+    }).filter(i=>i.nome),
+  }));
+}
+function parseLancamentos(rows){
+  // retorna { "acaoId::indicador": [{date,value}] }
+  const map={};
+  rows.slice(1).forEach(r=>{
+    const[date,acaoId,indicador,valor]=r;
+    if(!acaoId||!indicador)return;
+    const k=`${acaoId.trim()}::${indicador.trim()}`;
+    if(!map[k])map[k]=[];
+    map[k].push({date:date?.trim(),value:cn(valor)});
+  });
+  return map;
+}
+function parseMacro(rows){
+  // encontra linha de datas
+  let dateRowIdx=-1;
+  for(let i=0;i<Math.min(10,rows.length);i++){
+    if(rows[i].filter(c=>/\d{2}\/\d{2}\/\d{4}/.test(String(c||""))).length>3){dateRowIdx=i;break;}
+  }
+  if(dateRowIdx===-1)return null;
+  const dateRow=rows[dateRowIdx];
+  const dataCols=[];
+  for(let c=1;c<dateRow.length;c++){
+    if(/\d{2}\/\d{2}\/\d{4}/.test(String(dateRow[c]||""))){dataCols.push({col:c,date:String(dateRow[c])});}
+  }
+  const series={};
+  const norm=s=>String(s||"").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 %\/]/g,"").replace(/\s+/g," ");
+  for(let r=dateRowIdx+1;r<rows.length;r++){
+    const row=rows[r];
+    const lbl=row[0];if(!lbl||!String(lbl).trim())continue;
+    const vals=dataCols.map(({col})=>cn(row[col]));
+    series[norm(lbl)]={label:String(lbl).trim(),vals,dates:dataCols.map(d=>d.date)};
+  }
+  return{series,dates:dataCols.map(d=>d.date)};
+}
+function findMacro(series,nome){
+  const norm=s=>String(s||"").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 %\/]/g,"").replace(/\s+/g," ");
+  const key=norm(nome);
+  return series[key]||Object.entries(series).find(([k])=>k.includes(key))?.[1]||null;
+}
+function lastVal(serie){
+  if(!serie)return null;
+  for(let i=serie.vals.length-1;i>=0;i--){if(serie.vals[i]!=null)return{val:serie.vals[i],date:serie.dates[i]};}
+  return null;
 }
 
-function Sparkline({ pts, goal, color="#378ADD", h=52 }) {
-  if (!pts?.length) return <span style={{fontSize:11,color:"var(--t2)"}}>sem dados</span>;
-  const vals = pts.map(p => +p.value);
-  const mn = Math.min(...vals, goal != null ? +goal : vals[0]);
-  const mx = Math.max(...vals, goal != null ? +goal : vals[0]);
-  const rng = mx - mn || 1;
-  const W = 200, P = 4;
-  const x = i => P + (i / (vals.length - 1 || 1)) * (W - P*2);
-  const y = v => h - P - ((v - mn) / rng) * (h - P*2);
-  const polyPts = vals.map((v,i) => `${x(i)},${y(v)}`).join(" ");
-  const goalY = goal != null ? y(+goal) : null;
-  return (
-    <svg viewBox={`0 0 ${W} ${h}`} width="100%" height={h} style={{display:"block",overflow:"visible"}}>
-      {goalY != null && <line x1={P} y1={goalY} x2={W-P} y2={goalY} stroke="#1D9E75" strokeWidth="1.5" strokeDasharray="4 3" opacity=".7"/>}
-      <polyline points={polyPts} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round"/>
-      {vals.map((v,i) => <circle key={i} cx={x(i)} cy={y(v)} r={i===vals.length-1?4:2.5} fill={color}/>)}
-    </svg>
-  );
-}
+// ── AI insight ────────────────────────────────────────────────────────────────
+async function gerarInsight(objetivo,acao,lancamentos,krSerie){
+  const krLast=lastVal(krSerie);
+  const indSummary=acao.indicadores.map(ind=>{
+    const pts=(lancamentos[`${acao.id}::${ind.nome}`]||[]).slice(-7);
+    const last=pts.length?pts[pts.length-1].value:null;
+    return `${ind.nome}: atual=${last??'sem dados'}, meta=${ind.meta}, unidade=${ind.unidade}, histórico=[${pts.map(p=>p.value).join(",")||"sem dados"}]`;
+  }).join("\n");
 
-// ── Config ───────────────────────────────────────────────────────────────────
-function ConfigScreen({ onLoad, onDemo }) {
-  const [url, setUrl] = useState(localStorage.getItem("wr_url")||"");
-  const [key, setKey] = useState(localStorage.getItem("wr_key")||"");
-  const [err, setErr] = useState("");
-  const [loading, setLoading] = useState(false);
+  const prompt=`Você é um analista de growth. Analise esta ação e retorne 3 insights práticos e acionáveis em português.
 
-  async function connect() {
-    setErr(""); setLoading(true);
-    try {
-      await onLoad(url, key);
-      localStorage.setItem("wr_url", url);
-      localStorage.setItem("wr_key", key);
-    } catch(e) { setErr(e.message); }
-    finally { setLoading(false); }
-  }
+Objetivo: ${objetivo.objetivo}
+KR Principal: ${objetivo.krNome} | Atual: ${krLast?.val??'sem dados'} | Meta: ${objetivo.meta}
+Ação: ${acao.acao} | Responsável: ${acao.responsavel} | Prazo: ${acao.prazo}
 
-  return (
-    <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"2rem 1rem",background:"var(--bg1)"}}>
-      <div style={{maxWidth:460,width:"100%"}}>
-        <div style={{textAlign:"center",marginBottom:28}}>
-          <div style={{fontSize:11,letterSpacing:1,textTransform:"uppercase",color:"var(--t2)",marginBottom:8}}>War Room</div>
-          <div style={{fontSize:22,fontWeight:500,color:"var(--t0)"}}>Plano de Ações em Real Time</div>
-          <div style={{fontSize:13,color:"var(--t1)",marginTop:6}}>Conecte sua planilha Google Sheets</div>
-        </div>
-        <div style={{background:"var(--bg0)",border:"0.5px solid var(--border)",borderRadius:12,padding:24}}>
-          <div style={{marginBottom:14}}>
-            <label style={{fontSize:12,color:"var(--t1)",display:"block",marginBottom:6}}>URL da planilha</label>
-            <input value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/..." style={{width:"100%"}}/>
-          </div>
-          <div style={{marginBottom:18}}>
-            <label style={{fontSize:12,color:"var(--t1)",display:"block",marginBottom:6}}>Google Sheets API Key</label>
-            <input type="password" value={key} onChange={e=>setKey(e.target.value)} placeholder="AIza..." style={{width:"100%"}}/>
-            <div style={{fontSize:11,color:"var(--t2)",marginTop:4}}>
-              Obtenha em <a href="https://console.cloud.google.com/apis/credentials" target="_blank">console.cloud.google.com</a>
-            </div>
-          </div>
-          {err && <div style={{background:"#FCEBEB",color:"#791F1F",padding:"9px 12px",borderRadius:6,fontSize:12,marginBottom:14}}>{err}</div>}
-          <button onClick={connect} disabled={!url||!key||loading}
-            style={{width:"100%",padding:"10px",fontSize:14,background:"#378ADD",color:"#fff",border:"none",borderRadius:8}}>
-            {loading ? "Conectando..." : "Entrar no War Room →"}
-          </button>
-        </div>
-        <div style={{marginTop:14,textAlign:"center"}}>
-          <button onClick={onDemo} style={{fontSize:12,padding:"6px 16px",color:"var(--t1)",background:"transparent",border:"0.5px solid var(--border)"}}>
-            Ver demonstração
-          </button>
-        </div>
-        <details style={{marginTop:20,fontSize:12,color:"var(--t1)"}}>
-          <summary style={{cursor:"pointer"}}>Formato das abas da planilha</summary>
-          <div style={{marginTop:10,lineHeight:1.8,background:"var(--bg2)",borderRadius:8,padding:12}}>
-            <strong>Aba "Ações"</strong> — colunas A–F:<br/>
-            A: Ação · B: Problema · C: Responsável · D: Prazo (YYYY-MM-DD) · E: Data início · F: Métricas<br/>
-            <em>Métricas: <code>Nome:Atual:Meta;Nome2:Atual2:Meta2</code></em><br/><br/>
-            <strong>Aba "Métricas"</strong> — colunas A–D:<br/>
-            A: Data · B: Ação · C: Métrica · D: Valor
-          </div>
-        </details>
-      </div>
-    </div>
-  );
-}
-
-// ── Main App ──────────────────────────────────────────────────────────────────
-function App() {
-  const [screen, setScreen] = useState("config");
-  const [actions, setActions] = useState([]);
-  const [rawMetrics, setRawMetrics] = useState({});
-  const [latestByAction, setLatestByAction] = useState({});
-  const [lastSync, setLastSync] = useState(null);
-  const [syncing, setSyncing] = useState(false);
-  const [view, setView] = useState("dashboard");
-  const [selected, setSelected] = useState(null);
-  const [insights, setInsights] = useState({});
-  const [loadingInsight, setLoadingInsight] = useState(null);
-  const [filterOwner, setFilterOwner] = useState("Todos");
-  const [filterStatus, setFilterStatus] = useState("Todos");
-  const [creds, setCreds] = useState(null);
-  const intervalRef = useRef(null);
-
-  function parseSheets(planRows, metRows) {
-    const parsed = planRows.slice(1).filter(r=>r[0]).map((r,ri) => ({
-      id: ri, acao: r[0]||"", problema: r[1]||"", responsavel: r[2]||"",
-      deadline: r[3]||"", startDate: r[4]||"",
-      metrics: (r[5]||"").split(";").map(m => {
-        const [name,current,goal] = m.split(":").map(s=>s?.trim());
-        return { name:name||"Métrica", current:current||"0", goal:goal||"100" };
-      }).filter(m=>m.name),
-    }));
-    const raw = {}, latest = {};
-    metRows.slice(1).forEach(r => {
-      const [date,acao,metrica,valor] = r;
-      if (!acao||!metrica) return;
-      const k = `${acao}::${metrica}`;
-      if (!raw[k]) raw[k] = [];
-      raw[k].push({ date, value:+valor });
-    });
-    parsed.forEach((a,i) => {
-      latest[i] = {};
-      a.metrics.forEach(m => {
-        const pts = raw[`${a.acao}::${m.name}`]||[];
-        if (pts.length) latest[i][m.name] = pts[pts.length-1].value;
-      });
-    });
-    return { parsed, raw, latest };
-  }
-
-  async function fetchSheet(id, range, key) {
-    const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(range)}?key=${key}`);
-    if (!r.ok) { const e = await r.json(); throw new Error(e.error?.message||"Erro ao acessar Sheets"); }
-    return (await r.json()).values||[];
-  }
-
-  function extractId(url) {
-    const m = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
-    return m ? m[1] : url.trim();
-  }
-
-  async function loadFromSheets(url, key) {
-    const id = extractId(url);
-    const [planRows, metRows] = await Promise.all([
-      fetchSheet(id, "Ações!A:F", key),
-      fetchSheet(id, "Métricas!A:D", key),
-    ]);
-    if (!planRows.length) throw new Error("Aba 'Ações' não encontrada ou vazia.");
-    const { parsed, raw, latest } = parseSheets(planRows, metRows);
-    setActions(parsed); setRawMetrics(raw); setLatestByAction(latest);
-    setLastSync(new Date());
-  }
-
-  async function handleConnect(url, key) {
-    await loadFromSheets(url, key);
-    setCreds({ url, key });
-    setScreen("app");
-    if (intervalRef.current) clearInterval(intervalRef.current);
-    intervalRef.current = setInterval(async () => {
-      setSyncing(true);
-      try { await loadFromSheets(url, key); } catch(e) {}
-      finally { setSyncing(false); }
-    }, 60000);
-  }
-
-  function loadDemo() {
-    const days = ["02/01","09/01","16/01","23/01","30/01","06/02","13/02","20/02","27/02","06/03","13/03","20/03","27/03"];
-    const mkS = (s,e) => days.map((_,i) => ({ date:days[i], value:parseFloat((s+(e-s)*(i/(days.length-1))+((Math.random()-.5)*Math.abs(e-s)*.15)).toFixed(1)) }));
-    const demoActions = [
-      {id:0,acao:"Reduzir churn mensal",problema:"Alto churn no mês 2",responsavel:"Victor",deadline:"2026-05-01",startDate:"2026-01-01",metrics:[{name:"Churn rate",current:"18",goal:"10"},{name:"NPS",current:"32",goal:"55"}]},
-      {id:1,acao:"Aumentar conversão checkout",problema:"Abandono no carrinho",responsavel:"Fabio",deadline:"2026-04-15",startDate:"2026-01-01",metrics:[{name:"Conversão",current:"2.1",goal:"4.0"},{name:"Abandono",current:"72",goal:"50"}]},
-      {id:2,acao:"Onboarding guiado",problema:"Ativação baixa D7",responsavel:"Rayan",deadline:"2026-06-01",startDate:"2026-02-01",metrics:[{name:"Ativação D7",current:"34",goal:"60"}]},
-      {id:3,acao:"Reduzir CAC paid",problema:"CAC acima do benchmark",responsavel:"Victor",deadline:"2026-04-30",startDate:"2026-01-15",metrics:[{name:"CAC",current:"180",goal:"110"},{name:"ROAS",current:"2.1",goal:"3.5"}]},
-      {id:4,acao:"Aumentar LTV coorte M3",problema:"LTV baixo",responsavel:"Fabio",deadline:"2026-07-01",startDate:"2026-02-01",metrics:[{name:"LTV M3",current:"420",goal:"650"}]},
-    ];
-    const raw = {};
-    raw["Reduzir churn mensal::Churn rate"]=mkS(18,13.2); raw["Reduzir churn mensal::NPS"]=mkS(32,46);
-    raw["Aumentar conversão checkout::Conversão"]=mkS(2.1,3.0); raw["Aumentar conversão checkout::Abandono"]=mkS(72,62);
-    raw["Onboarding guiado::Ativação D7"]=mkS(34,48);
-    raw["Reduzir CAC paid::CAC"]=mkS(180,148); raw["Reduzir CAC paid::ROAS"]=mkS(2.1,2.7);
-    raw["Aumentar LTV coorte M3::LTV M3"]=mkS(420,490);
-    const latest = {};
-    demoActions.forEach(a => {
-      latest[a.id] = {};
-      a.metrics.forEach(m => { const pts=raw[`${a.acao}::${m.name}`]||[]; if(pts.length) latest[a.id][m.name]=pts[pts.length-1].value; });
-    });
-    setActions(demoActions); setRawMetrics(raw); setLatestByAction(latest);
-    setLastSync(new Date()); setScreen("app");
-  }
-
-  async function getInsight(action) {
-    if (insights[action.id] || loadingInsight === action.id) return;
-    setLoadingInsight(action.id);
-    const lat = latestByAction[action.id]||{};
-    const p = avgPct(action.metrics, lat);
-    const st = getStatus(action, lat);
-    const mSum = action.metrics.map(m => {
-      const cur = lat[m.name] ?? m.current;
-      const hist = (rawMetrics[`${action.acao}::${m.name}`]||[]).slice(-7).map(h=>h.value).join(",");
-      return `${m.name}: atual=${cur}, meta=${m.goal}, histórico=[${hist||"sem dados"}]`;
-    }).join("\n");
-    const prompt = `Analise este plano de ação e retorne exatamente 3 insights práticos em português.
-
-Ação: ${action.acao} | Problema: ${action.problema} | Responsável: ${action.responsavel}
-Prazo: ${action.deadline} | Progresso: ${p}% | Status: ${st}
-Métricas:\n${mSum}
+Indicadores da ação:
+${indSummary}
 
 Retorne APENAS JSON válido sem markdown:
 {"insights":[{"titulo":"...","corpo":"...","tipo":"positivo|atencao|critico"}]}`;
-    try {
-      const r = await fetch("https://api.anthropic.com/v1/messages", {
-        method:"POST", headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({ model:"claude-sonnet-4-20250514", max_tokens:1000, messages:[{role:"user",content:prompt}] })
-      });
-      const d = await r.json();
-      const txt = d.content?.find(c=>c.type==="text")?.text||"{}";
-      setInsights(prev => ({...prev, [action.id]: JSON.parse(txt.replace(/```json|```/g,"").trim()).insights||[]}));
-    } catch(e) {
-      setInsights(prev => ({...prev, [action.id]: [{titulo:"Erro",corpo:"Não foi possível gerar insights.",tipo:"atencao"}]}));
-    } finally { setLoadingInsight(null); }
+
+  const r=await fetch("https://api.anthropic.com/v1/messages",{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:1000,messages:[{role:"user",content:prompt}]})
+  });
+  const d=await r.json();
+  const txt=d.content?.find(c=>c.type==="text")?.text||"{}";
+  return JSON.parse(txt.replace(/```json|```/g,"").trim()).insights||[];
+}
+
+// ── Config ────────────────────────────────────────────────────────────────────
+function Config({onLoad,onDemo}){
+  const[url,setUrl]=useState(()=>localStorage.getItem("wr_url")||"");
+  const[key,setKey]=useState(()=>localStorage.getItem("wr_key")||"");
+  const[macroTab,setMacroTab]=useState(()=>localStorage.getItem("wr_tab")||"Resumo");
+  const[err,setErr]=useState("");const[loading,setLoading]=useState(false);
+
+  async function connect(){
+    setErr("");setLoading(true);
+    try{
+      await onLoad(url,key,macroTab);
+      localStorage.setItem("wr_url",url);localStorage.setItem("wr_key",key);localStorage.setItem("wr_tab",macroTab);
+    }catch(e){setErr(e.message);}finally{setLoading(false);}
   }
 
-  const owners = ["Todos", ...[...new Set(actions.map(a=>a.responsavel).filter(Boolean))]];
-  const filtered = actions.filter(a => {
-    const st = getStatus(a, latestByAction[a.id]);
-    return (filterOwner==="Todos"||a.responsavel===filterOwner) && (filterStatus==="Todos"||st===filterStatus);
-  });
-  const summary = {
-    total: actions.length,
-    avg: actions.length ? Math.round(actions.reduce((s,a)=>s+avgPct(a.metrics,latestByAction[a.id]),0)/actions.length) : 0,
-    risco: actions.filter(a=>["Em risco","Atrasado"].includes(getStatus(a,latestByAction[a.id]))).length,
-    ok: actions.filter(a=>["No prazo","Concluído"].includes(getStatus(a,latestByAction[a.id]))).length,
-  };
-  const selAction = actions.find(a=>a.id===selected);
-
-  if (screen==="config") return <ConfigScreen onLoad={handleConnect} onDemo={loadDemo}/>;
-
-  return (
-    <div style={{minHeight:"100vh",background:"var(--bg1)"}}>
-      {/* topbar */}
-      <div style={{background:"var(--bg0)",borderBottom:"0.5px solid var(--border)",padding:"0 20px",display:"flex",alignItems:"center",justifyContent:"space-between",height:52,gap:12,position:"sticky",top:0,zIndex:10}}>
-        <div style={{display:"flex",alignItems:"center",gap:16}}>
-          <div>
-            <span style={{fontSize:10,fontWeight:500,letterSpacing:.8,textTransform:"uppercase",color:"var(--t2)"}}>War Room · </span>
-            <span style={{fontSize:13,fontWeight:500,color:"var(--t0)"}}>Plano de Ações</span>
-          </div>
-          <div style={{display:"flex",gap:4}}>
-            {[["dashboard","Visão geral"],["byowner","Por gestor"]].map(([v,l]) => (
-              <button key={v} onClick={()=>{setView(v);setSelected(null);}}
-                style={{fontSize:12,padding:"4px 12px",background:view===v?"var(--bg2)":"transparent",
-                  border:view===v?"0.5px solid var(--border2)":"0.5px solid transparent",borderRadius:6}}>
-                {l}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div style={{display:"flex",alignItems:"center",gap:10}}>
-          {lastSync && <span style={{fontSize:11,color:"var(--t2)"}}>
-            {syncing ? "Atualizando..." : "↻ " + lastSync.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}
-          </span>}
-          <button onClick={async()=>{if(!creds)return;setSyncing(true);try{await loadFromSheets(creds.url,creds.key);}catch(e){}finally{setSyncing(false);}}}
-            style={{fontSize:11,padding:"4px 10px"}} disabled={!creds||syncing}>Sync manual</button>
-          <button onClick={()=>{setCreds(null);setScreen("config");setActions([]);setSelected(null);setInsights({});if(intervalRef.current)clearInterval(intervalRef.current);}}
-            style={{fontSize:11,padding:"4px 10px",color:"var(--t1)"}}>Trocar planilha</button>
-        </div>
+  return<div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"2rem 1rem"}}>
+    <div style={{maxWidth:480,width:"100%"}}>
+      <div style={{textAlign:"center",marginBottom:28}}>
+        <div style={{fontSize:10,letterSpacing:1.2,textTransform:"uppercase",color:"var(--t2)",marginBottom:8}}>War Room</div>
+        <div style={{fontSize:22,fontWeight:500}}>Painel OKR em Real Time</div>
+        <div style={{fontSize:13,color:"var(--t1)",marginTop:6}}>Conecte sua planilha Google Sheets</div>
       </div>
-
-      <div style={{padding:"20px",maxWidth:1100,margin:"0 auto"}}>
-        {/* summary */}
-        <div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:10,marginBottom:20}}>
-          {[
-            {label:"Ações totais",val:summary.total},
-            {label:"Progresso médio",val:summary.avg+"%"},
-            {label:"No prazo / concluídas",val:summary.ok,ok:true},
-            {label:"Em risco / atrasadas",val:summary.risco,warn:summary.risco>0},
-          ].map((c,i) => (
-            <div key={i} style={{background:"var(--bg0)",border:"0.5px solid var(--border)",borderRadius:10,padding:"14px 16px"}}>
-              <div style={{fontSize:11,color:"var(--t1)",marginBottom:6}}>{c.label}</div>
-              <div style={{fontSize:26,fontWeight:500,color:c.warn?"#E24B4A":c.ok?"#1D9E75":"var(--t0)",lineHeight:1}}>{c.val}</div>
-            </div>
-          ))}
+      <div className="card">
+        {[
+          {label:"URL da planilha",val:url,set:setUrl,ph:"https://docs.google.com/spreadsheets/d/...",type:"text"},
+          {label:"Google Sheets API Key",val:key,set:setKey,ph:"AIza...",type:"password"},
+          {label:"Nome da aba macro (indicadores diários)",val:macroTab,set:setMacroTab,ph:"Ex: Resumo",type:"text"},
+        ].map(f=><div key={f.label} style={{marginBottom:14}}>
+          <label style={{fontSize:12,color:"var(--t1)",display:"block",marginBottom:6}}>{f.label}</label>
+          <input type={f.type} value={f.val} onChange={e=>f.set(e.target.value)} placeholder={f.ph} style={{width:"100%"}}/>
+        </div>)}
+        {err&&<div style={{background:"#FCEBEB",color:"#791F1F",padding:"9px 12px",borderRadius:6,fontSize:12,marginBottom:14}}>{err}</div>}
+        <button onClick={connect} disabled={!url||!key||loading}
+          style={{width:"100%",padding:"10px",fontSize:14,background:"var(--blue)",color:"#fff",border:"none",borderRadius:var(--r)}}>
+          {loading?"Conectando...":"Entrar no War Room →"}
+        </button>
+      </div>
+      <div style={{marginTop:14,textAlign:"center"}}>
+        <button onClick={onDemo} style={{fontSize:12,padding:"6px 16px",color:"var(--t1)",background:"transparent"}}>Ver demonstração</button>
+      </div>
+      <details style={{marginTop:20,fontSize:12,color:"var(--t1)"}}>
+        <summary style={{cursor:"pointer",marginBottom:8}}>Formato das abas necessárias</summary>
+        <div style={{background:"var(--bg2)",borderRadius:8,padding:14,lineHeight:1.9,fontSize:11}}>
+          <strong>Aba "Objetivos"</strong> — A: ID · B: Objetivo · C: KR Principal (nome exato do indicador na aba macro) · D: Meta · E: Responsável<br/>
+          <strong>Aba "Ações"</strong> — A: ID · B: ID Objetivo · C: Ação · D: Responsável · E: Prazo · F: Indicadores<br/>
+          <em>Indicadores: <code>Nome:Meta:Unidade;Nome2:Meta2:Unidade2</code><br/>
+          Ex: <code>Msgs entregues:5000:un;Read rate:25:%;CTR:5:%</code></em><br/>
+          <strong>Aba "Lançamentos"</strong> — A: Data (dd/mm/yyyy) · B: ID Ação · C: Indicador · D: Valor
         </div>
+      </details>
+    </div>
+  </div>;
+}
 
-        {/* alerts */}
-        {summary.risco > 0 && (
-          <div style={{background:"#FAEEDA",border:"1px solid #BA7517",borderRadius:8,padding:"10px 14px",marginBottom:16,display:"flex",flexWrap:"wrap",gap:8,alignItems:"center"}}>
-            <span style={{fontSize:12,fontWeight:500,color:"#633806"}}>⚠ Alertas:</span>
-            {actions.filter(a=>["Em risco","Atrasado"].includes(getStatus(a,latestByAction[a.id]))).map(a => (
-              <button key={a.id} onClick={()=>{setSelected(a.id);setView("dashboard");getInsight(a);}}
-                style={{fontSize:11,padding:"3px 10px",background:"#fff",border:"1px solid #BA7517",borderRadius:4,color:"#633806"}}>
-                {a.acao} — <Badge s={getStatus(a,latestByAction[a.id])} small/>
-              </button>
-            ))}
-          </div>
-        )}
+// ── Detalhe de ação ───────────────────────────────────────────────────────────
+function DetalheAcao({acao,objetivo,lancamentos,krSerie,onBack}){
+  const[insights,setInsights]=useState(null);
+  const[loadingAI,setLoadingAI]=useState(false);
+  const COLORS=["var(--blue)","var(--purple)","var(--amber)","var(--green)","var(--red)"];
 
-        {/* filters */}
-        <div style={{display:"flex",gap:8,marginBottom:16,flexWrap:"wrap",alignItems:"center"}}>
-          <span style={{fontSize:12,color:"var(--t1)"}}>Filtrar:</span>
-          <select value={filterOwner} onChange={e=>setFilterOwner(e.target.value)} style={{fontSize:12,padding:"4px 10px"}}>
-            {owners.map(o => <option key={o}>{o}</option>)}
-          </select>
-          <select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)} style={{fontSize:12,padding:"4px 10px"}}>
-            {["Todos","No prazo","Em risco","Atrasado","Concluído","Pendente"].map(s => <option key={s}>{s}</option>)}
-          </select>
-          {(filterOwner!=="Todos"||filterStatus!=="Todos") && (
-            <button onClick={()=>{setFilterOwner("Todos");setFilterStatus("Todos");}} style={{fontSize:11,padding:"4px 8px"}}>✕ Limpar</button>
-          )}
+  const krLast=lastVal(krSerie);
+  const krPct=krLast&&objetivo.meta?(krLast.val/objetivo.meta*100):null;
+
+  async function handleInsight(){
+    setLoadingAI(true);
+    try{const ins=await gerarInsight(objetivo,acao,lancamentos,krSerie);setInsights(ins);}
+    catch(e){setInsights([{titulo:"Erro",corpo:"Não foi possível gerar insights.",tipo:"atencao"}]);}
+    finally{setLoadingAI(false);}
+  }
+
+  const prazoStatus=()=>{
+    if(!acao.prazo)return null;
+    const d=new Date(acao.prazo),hoje=new Date();
+    const dias=Math.round((d-hoje)/86400000);
+    if(dias<0)return{label:`${Math.abs(dias)}d atrasado`,color:"var(--red)"};
+    if(dias<=7)return{label:`${dias}d restantes`,color:"var(--amber)"};
+    return{label:`${dias}d restantes`,color:"var(--green)"};
+  };
+  const ps=prazoStatus();
+
+  return<div>
+    {/* header */}
+    <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:16}}>
+      <button onClick={onBack} style={{fontSize:12,padding:"4px 10px"}}>← Voltar</button>
+      <div>
+        <div style={{fontSize:16,fontWeight:500}}>{acao.acao}</div>
+        <div style={{fontSize:12,color:"var(--t1)",marginTop:2}}>
+          {acao.responsavel&&<span>👤 {acao.responsavel}</span>}
+          {acao.prazo&&<span style={{marginLeft:10}}>📅 {acao.prazo}</span>}
+          {ps&&<span style={{marginLeft:10,color:ps.color,fontWeight:500}}>{ps.label}</span>}
         </div>
-
-        {/* dashboard view */}
-        {view==="dashboard" && (
-          <div style={{display:"grid",gridTemplateColumns:selected?"320px 1fr":"1fr",gap:16,alignItems:"start"}}>
-            <div style={{display:"flex",flexDirection:"column",gap:8}}>
-              {filtered.map(a => {
-                const p = avgPct(a.metrics, latestByAction[a.id]);
-                const st = getStatus(a, latestByAction[a.id]);
-                const isActive = selected===a.id;
-                return (
-                  <div key={a.id} onClick={()=>{setSelected(isActive?null:a.id);if(!isActive)getInsight(a);}}
-                    style={{background:"var(--bg0)",border:`0.5px solid ${isActive?C[statusColor(st)].border:"var(--border)"}`,
-                      borderLeft:`3px solid ${isActive?C[statusColor(st)].border:"var(--border)"}`,
-                      borderRadius:10,borderTopLeftRadius:10,borderBottomLeftRadius:10,padding:"12px 14px",cursor:"pointer"}}>
-                    <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:8,marginBottom:4}}>
-                      <div style={{fontSize:13,fontWeight:500,color:"var(--t0)",lineHeight:1.3}}>{a.acao}</div>
-                      <Badge s={st}/>
-                    </div>
-                    <div style={{fontSize:11,color:"var(--t1)",marginBottom:8}}>{a.responsavel}</div>
-                    <div style={{display:"flex",alignItems:"center",gap:8}}>
-                      <div style={{flex:1}}><Bar p={p}/></div>
-                      <span style={{fontSize:12,fontWeight:500,color:p>=100?"#1D9E75":p>=60?"#378ADD":"#E24B4A",minWidth:32,textAlign:"right"}}>{p}%</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {selAction && (
-              <div style={{display:"flex",flexDirection:"column",gap:12}}>
-                <div style={{background:"var(--bg0)",border:"0.5px solid var(--border)",borderRadius:10,padding:"16px 18px"}}>
-                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",flexWrap:"wrap",gap:8,marginBottom:12}}>
-                    <div>
-                      <div style={{fontSize:16,fontWeight:500,color:"var(--t0)"}}>{selAction.acao}</div>
-                      <div style={{fontSize:12,color:"var(--t1)",marginTop:3}}>{selAction.problema}</div>
-                    </div>
-                    <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
-                      <Badge s={getStatus(selAction,latestByAction[selAction.id])}/>
-                      {selAction.responsavel && <span style={{fontSize:12,color:"var(--t1)"}}>👤 {selAction.responsavel}</span>}
-                      {selAction.deadline && <span style={{fontSize:12,color:"var(--t1)"}}>📅 {selAction.deadline}</span>}
-                    </div>
-                  </div>
-                  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:10}}>
-                    {selAction.metrics.map((m,mi) => {
-                      const lat = latestByAction[selAction.id]||{};
-                      const cur = lat[m.name] ?? +m.current;
-                      const p = pct(cur, +m.current, +m.goal);
-                      const pts = rawMetrics[`${selAction.acao}::${m.name}`]||[];
-                      const color = SERIES_COLORS[mi%SERIES_COLORS.length];
-                      return (
-                        <div key={mi} style={{border:"0.5px solid var(--border)",borderRadius:8,padding:12}}>
-                          <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}>
-                            <span style={{fontSize:11,color:"var(--t1)"}}>{m.name}</span>
-                            <span style={{fontSize:11,fontWeight:500,color:p>=100?"#1D9E75":p>=60?"#378ADD":"#E24B4A"}}>{p}%</span>
-                          </div>
-                          <div style={{display:"flex",alignItems:"baseline",gap:8,marginBottom:6}}>
-                            <span style={{fontSize:22,fontWeight:500,color:"var(--t0)"}}>{cur}</span>
-                            <span style={{fontSize:11,color:"var(--t2)"}}>→ meta {m.goal}</span>
-                          </div>
-                          <Bar p={p}/>
-                          <div style={{marginTop:8}}>
-                            <Sparkline pts={pts} goal={+m.goal} color={color}/>
-                            {pts.length > 1 && <div style={{display:"flex",justifyContent:"space-between",fontSize:10,color:"var(--t2)",marginTop:2}}>
-                              <span>{pts[0]?.date}</span><span style={{color:"#1D9E75"}}>— meta</span><span>{pts[pts.length-1]?.date}</span>
-                            </div>}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div style={{background:"var(--bg0)",border:"0.5px solid var(--border)",borderRadius:10,padding:"16px 18px"}}>
-                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
-                    <span style={{fontSize:14,fontWeight:500,color:"var(--t0)"}}>Insights da IA</span>
-                    <button onClick={()=>{setInsights(p=>({...p,[selAction.id]:undefined}));getInsight(selAction);}}
-                      style={{fontSize:11,padding:"4px 10px"}} disabled={loadingInsight===selAction.id}>
-                      {loadingInsight===selAction.id?"Analisando...":"↻ Regenerar"}
-                    </button>
-                  </div>
-                  {!insights[selAction.id] && loadingInsight!==selAction.id && (
-                    <button onClick={()=>getInsight(selAction)} style={{fontSize:13,padding:"7px 16px",background:"#378ADD",color:"#fff",border:"none",borderRadius:6}}>
-                      Gerar insights ↗
-                    </button>
-                  )}
-                  {loadingInsight===selAction.id && <div style={{fontSize:13,color:"var(--t1)"}}>Analisando tendências...</div>}
-                  {insights[selAction.id] && (
-                    <div style={{display:"flex",flexDirection:"column",gap:10}}>
-                      {insights[selAction.id].map((ins,i) => {
-                        const ic = ins.tipo==="positivo"?C.teal:ins.tipo==="critico"?C.red:C.amber;
-                        return (
-                          <div key={i} style={{background:ic.bg,border:`0.5px solid ${ic.border}`,borderRadius:8,padding:"10px 14px"}}>
-                            <div style={{fontSize:12,fontWeight:500,color:ic.text,marginBottom:3}}>{ins.titulo}</div>
-                            <div style={{fontSize:12,color:ic.text,opacity:.85,lineHeight:1.5}}>{ins.corpo}</div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* by owner view */}
-        {view==="byowner" && (
-          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(300px,1fr))",gap:16}}>
-            {owners.filter(o=>o!=="Todos").map(owner => {
-              const ownActions = filtered.filter(a=>a.responsavel===owner);
-              if (!ownActions.length) return null;
-              const ownerAvg = Math.round(ownActions.reduce((s,a)=>s+avgPct(a.metrics,latestByAction[a.id]),0)/ownActions.length);
-              const ownerRisk = ownActions.filter(a=>["Em risco","Atrasado"].includes(getStatus(a,latestByAction[a.id]))).length;
-              return (
-                <div key={owner} style={{background:"var(--bg0)",border:"0.5px solid var(--border)",borderRadius:12,overflow:"hidden"}}>
-                  <div style={{padding:"14px 16px",borderBottom:"0.5px solid var(--border)",display:"flex",alignItems:"center",gap:12}}>
-                    <div style={{width:36,height:36,borderRadius:"50%",background:"#E6F1FB",color:"#0C447C",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:500,flexShrink:0}}>
-                      {owner.split(" ").map(n=>n[0]).join("").slice(0,2).toUpperCase()}
-                    </div>
-                    <div style={{flex:1}}>
-                      <div style={{fontSize:14,fontWeight:500,color:"var(--t0)"}}>{owner}</div>
-                      <div style={{fontSize:11,color:"var(--t1)"}}>{ownActions.length} ação{ownActions.length!==1?"s":""} · {ownerAvg}% progresso médio</div>
-                    </div>
-                    {ownerRisk>0 && <span style={{fontSize:11,background:"#FCEBEB",color:"#791F1F",border:"1px solid #E24B4A",borderRadius:4,padding:"2px 7px"}}>{ownerRisk} alerta{ownerRisk!==1?"s":""}</span>}
-                  </div>
-                  {ownActions.map(a => {
-                    const p = avgPct(a.metrics, latestByAction[a.id]);
-                    const st = getStatus(a, latestByAction[a.id]);
-                    return (
-                      <div key={a.id} onClick={()=>{setSelected(a.id);setView("dashboard");getInsight(a);}}
-                        style={{padding:"10px 16px",borderBottom:"0.5px solid var(--border)",cursor:"pointer",transition:"background .1s"}}
-                        onMouseEnter={e=>e.currentTarget.style.background="var(--bg1)"}
-                        onMouseLeave={e=>e.currentTarget.style.background=""}>
-                        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6,gap:8}}>
-                          <span style={{fontSize:12,fontWeight:500,color:"var(--t0)",flex:1}}>{a.acao}</span>
-                          <Badge s={st} small/>
-                        </div>
-                        <div style={{display:"flex",alignItems:"center",gap:8}}>
-                          <div style={{flex:1}}><Bar p={p} h={5}/></div>
-                          <span style={{fontSize:11,color:"var(--t1)",minWidth:28,textAlign:"right"}}>{p}%</span>
-                        </div>
-                        <div style={{marginTop:4,fontSize:10,color:"var(--t2)"}}>
-                          {a.metrics.map(m=>`${m.name}: ${latestByAction[a.id]?.[m.name]??m.current} → ${m.goal}`).join(" · ")}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </div>
-        )}
       </div>
     </div>
-  );
+
+    {/* KR principal */}
+    <div className="card" style={{marginBottom:12,borderLeft:`3px solid var(--blue)`,borderTopLeftRadius:0,borderBottomLeftRadius:0}}>
+      <div className="label">KR principal que esta ação quer mover</div>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-end",flexWrap:"wrap",gap:12}}>
+        <div>
+          <div style={{fontSize:12,color:"var(--t1)",marginBottom:4}}>{objetivo.krNome}</div>
+          <div style={{fontSize:28,fontWeight:500,lineHeight:1}}>{krLast?fAuto(krLast.val):"—"}</div>
+          <div style={{fontSize:11,color:"var(--t2)",marginTop:4}}>
+            meta {objetivo.meta!=null?fAuto(objetivo.meta):"—"}
+            {krLast?.date&&<span> · dados de {diaAnterior(krLast.date)}</span>}
+          </div>
+        </div>
+        <div style={{flex:1,minWidth:160}}>
+          {krPct!=null&&<><div style={{display:"flex",justifyContent:"space-between",fontSize:11,marginBottom:4}}>
+            <Badge st={stFromPct(krPct)}/>
+            <span style={{fontWeight:500}}>{fPct(krPct)}</span>
+          </div>
+          <Bar p={krPct}/></>}
+        </div>
+      </div>
+      {krSerie&&<div style={{marginTop:12}}>
+        <Spark vals={krSerie.vals.slice(-14)} color="var(--blue)" goal={objetivo.meta}/>
+        <div style={{display:"flex",justifyContent:"space-between",fontSize:10,color:"var(--t2)",marginTop:2}}>
+          <span>{diaAnterior(krSerie.dates[krSerie.dates.length-14]||krSerie.dates[0])}</span>
+          <span style={{color:"var(--green)"}}>— meta</span>
+          <span>{krLast?diaAnterior(krLast.date):""}</span>
+        </div>
+      </div>}
+    </div>
+
+    {/* indicadores da ação */}
+    <div className="card" style={{marginBottom:12}}>
+      <div className="label">Indicadores da ação</div>
+      {acao.indicadores.length===0&&<div style={{fontSize:13,color:"var(--t2)"}}>Nenhum indicador cadastrado nesta ação.</div>}
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:10}}>
+        {acao.indicadores.map((ind,i)=>{
+          const pts=(lancamentos[`${acao.id}::${ind.nome}`]||[]);
+          const last=pts.length?pts[pts.length-1]:null;
+          const p=last&&ind.meta?(last.value/ind.meta*100):null;
+          const color=COLORS[i%COLORS.length];
+          return<div key={i} style={{border:"0.5px solid var(--bd)",borderRadius:var(--r),padding:"12px"}}>
+            <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}>
+              <span style={{fontSize:11,color:"var(--t1)"}}>{ind.nome}</span>
+              {p!=null&&<Badge st={stFromPct(p)} sm/>}
+            </div>
+            <div style={{display:"flex",alignItems:"baseline",gap:6,marginBottom:4}}>
+              <span style={{fontSize:22,fontWeight:500}}>{last?fNum(last.value):"—"}</span>
+              <span style={{fontSize:11,color:"var(--t2)"}}>{ind.unidade}</span>
+            </div>
+            <div style={{fontSize:11,color:"var(--t2)",marginBottom:8}}>
+              meta {ind.meta!=null?fNum(ind.meta):""} {ind.unidade}
+              {last?.date&&<span> · {diaAnterior(last.date)}</span>}
+            </div>
+            {p!=null&&<><Bar p={p}/></>}
+            {pts.length>1&&<div style={{marginTop:8}}>
+              <Spark vals={pts.map(p=>p.value)} color={color} goal={ind.meta}/>
+              <div style={{display:"flex",justifyContent:"space-between",fontSize:10,color:"var(--t2)",marginTop:2}}>
+                <span>{diaAnterior(pts[0]?.date)}</span>
+                {ind.meta&&<span style={{color:"var(--green)"}}>— meta</span>}
+                <span>{diaAnterior(last?.date)}</span>
+              </div>
+            </div>}
+          </div>;
+        })}
+      </div>
+    </div>
+
+    {/* insights IA */}
+    <div className="card">
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
+        <div className="label" style={{margin:0}}>Insights da IA</div>
+        <button onClick={()=>{setInsights(null);handleInsight();}} disabled={loadingAI}
+          style={{fontSize:11,padding:"4px 12px",background:"var(--blue)",color:"#fff",border:"none",borderRadius:6}}>
+          {loadingAI?"Analisando...":insights?"↻ Regenerar":"Gerar insights ↗"}
+        </button>
+      </div>
+      {!insights&&!loadingAI&&<div style={{fontSize:13,color:"var(--t2)"}}>Clique em "Gerar insights" para analisar os dados desta ação com IA.</div>}
+      {loadingAI&&<div style={{fontSize:13,color:"var(--t1)"}}>Analisando indicadores e tendências...</div>}
+      {insights&&<div style={{display:"flex",flexDirection:"column",gap:10}}>
+        {insights.map((ins,i)=>{
+          const cfg=ins.tipo==="positivo"?{bg:"#E1F5EE",c:"#085041",b:"#1D9E75"}:ins.tipo==="critico"?{bg:"#FCEBEB",c:"#791F1F",b:"#E24B4A"}:{bg:"#FAEEDA",c:"#633806",b:"#BA7517"};
+          return<div key={i} style={{background:cfg.bg,border:`0.5px solid ${cfg.b}`,borderRadius:8,padding:"10px 14px"}}>
+            <div style={{fontSize:12,fontWeight:500,color:cfg.c,marginBottom:3}}>{ins.titulo}</div>
+            <div style={{fontSize:12,color:cfg.c,opacity:.88,lineHeight:1.6}}>{ins.corpo}</div>
+          </div>;
+        })}
+      </div>}
+    </div>
+  </div>;
+}
+
+// ── Dashboard principal ───────────────────────────────────────────────────────
+function Dashboard({objetivos,acoes,lancamentos,macro,lastSync,syncing,onSync,onConfig}){
+  const[acaoSel,setAcaoSel]=useState(null);
+  const[objFiltro,setObjFiltro]=useState("todos");
+
+  const acoesFiltradas=objFiltro==="todos"?acoes:acoes.filter(a=>a.objId===objFiltro);
+
+  // alertas: ações sem lançamento nos últimos 2 dias
+  const hoje=new Date();
+  const alertas=acoes.filter(a=>{
+    const hasRecent=a.indicadores.some(ind=>{
+      const pts=lancamentos[`${a.id}::${ind.nome}`]||[];
+      if(!pts.length)return false;
+      const last=new Date(pts[pts.length-1].date?.split("/").reverse().join("-"));
+      return(hoje-last)/86400000<=2;
+    });
+    return!hasRecent&&a.indicadores.length>0;
+  });
+
+  if(acaoSel){
+    const acao=acoes.find(a=>a.id===acaoSel);
+    const obj=objetivos.find(o=>o.id===acao?.objId)||{};
+    const krSerie=macro&&obj.krNome?findMacro(macro.series,obj.krNome):null;
+    return<div style={{minHeight:"100vh",background:"var(--bg1)"}}>
+      <Topbar lastSync={lastSync} syncing={syncing} onSync={onSync} onConfig={onConfig}/>
+      <div style={{padding:"20px",maxWidth:900,margin:"0 auto"}}>
+        <DetalheAcao acao={acao} objetivo={obj} lancamentos={lancamentos} krSerie={krSerie} onBack={()=>setAcaoSel(null)}/>
+      </div>
+    </div>;
+  }
+
+  return<div style={{minHeight:"100vh",background:"var(--bg1)"}}>
+    <Topbar lastSync={lastSync} syncing={syncing} onSync={onSync} onConfig={onConfig}/>
+    <div style={{padding:"20px",maxWidth:1060,margin:"0 auto"}}>
+
+      {/* alertas */}
+      {alertas.length>0&&<div style={{background:"#FAEEDA",border:"1px solid #BA7517",borderRadius:8,padding:"10px 16px",marginBottom:16,display:"flex",flexWrap:"wrap",gap:8,alignItems:"center"}}>
+        <span style={{fontSize:12,fontWeight:500,color:"#633806"}}>⚠ Sem lançamento recente:</span>
+        {alertas.map(a=><button key={a.id} onClick={()=>setAcaoSel(a.id)}
+          style={{fontSize:11,padding:"2px 10px",background:"#fff",border:"1px solid #BA7517",borderRadius:4,color:"#633806"}}>{a.acao}</button>)}
+      </div>}
+
+      {/* objetivos */}
+      {objetivos.map(obj=>{
+        const krSerie=macro?findMacro(macro.series,obj.krNome):null;
+        const krLast=lastVal(krSerie);
+        const krPct=krLast&&obj.meta?(krLast.val/obj.meta*100):null;
+        const acoesDobj=acoes.filter(a=>a.objId===obj.id);
+
+        return<div key={obj.id} style={{marginBottom:24}}>
+          {/* objetivo header */}
+          <div className="card" style={{marginBottom:10,borderTop:`3px solid var(--blue)`,borderTopLeftRadius:var(--rlg),borderTopRightRadius:var(--rlg)}}>
+            <div style={{display:"grid",gridTemplateColumns:"1fr auto",gap:16,alignItems:"start"}}>
+              <div>
+                <div style={{fontSize:10,letterSpacing:.7,textTransform:"uppercase",color:"var(--t2)",marginBottom:4}}>Objetivo</div>
+                <div style={{fontSize:16,fontWeight:500,marginBottom:8}}>{obj.objetivo}</div>
+                <div style={{fontSize:11,color:"var(--t1)",marginBottom:6}}>
+                  KR: <strong>{obj.krNome}</strong>
+                  {obj.responsavel&&<span style={{marginLeft:10}}>· 👤 {obj.responsavel}</span>}
+                </div>
+                <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
+                  <Badge st={stFromPct(krPct)}/>
+                  <span style={{fontSize:13,fontWeight:500}}>{krLast?fAuto(krLast.val):"sem dados"}</span>
+                  <span style={{fontSize:12,color:"var(--t2)"}}>/ meta {obj.meta!=null?fAuto(obj.meta):"—"}</span>
+                  {krPct!=null&&<span style={{fontSize:12,fontWeight:500,color:krPct>=85?"var(--green)":krPct>=65?"var(--amber)":"var(--red)"}}>{fPct(krPct)}</span>}
+                </div>
+              </div>
+              {krSerie&&<div style={{minWidth:180}}>
+                <Spark vals={krSerie.vals.slice(-12)} color="var(--blue)" goal={obj.meta} h={52}/>
+                {krLast&&<div style={{fontSize:10,color:"var(--t2)",textAlign:"right",marginTop:2}}>dados de {diaAnterior(krLast.date)}</div>}
+              </div>}
+            </div>
+            {krPct!=null&&<div style={{marginTop:10}}><Bar p={krPct} h={6}/></div>}
+          </div>
+
+          {/* ações do objetivo */}
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(260px,1fr))",gap:10,paddingLeft:12}}>
+            {acoesDobj.map(a=>{
+              // progresso médio dos indicadores
+              const progs=a.indicadores.map(ind=>{
+                const pts=lancamentos[`${a.id}::${ind.nome}`]||[];
+                const last=pts.length?pts[pts.length-1].value:null;
+                return last!=null&&ind.meta?last/ind.meta*100:null;
+              }).filter(p=>p!=null);
+              const avgP=progs.length?Math.round(progs.reduce((s,v)=>s+v,0)/progs.length):null;
+              const st=stFromPct(avgP);
+
+              // último lançamento
+              const lastDates=a.indicadores.flatMap(ind=>{
+                const pts=lancamentos[`${a.id}::${ind.nome}`]||[];
+                return pts.length?[pts[pts.length-1].date]:[];
+              });
+              const lastDate=lastDates.sort().pop();
+
+              return<div key={a.id} onClick={()=>setAcaoSel(a.id)}
+                style={{background:"var(--bg0)",border:`0.5px solid ${ST[st].b}`,borderRadius:var(--rlg),
+                  padding:"12px 14px",cursor:"pointer",transition:"box-shadow .15s",borderLeft:`3px solid ${ST[st].b}`,
+                  borderTopLeftRadius:0,borderBottomLeftRadius:0}}
+                onMouseEnter={e=>e.currentTarget.style.background="var(--bg1)"}
+                onMouseLeave={e=>e.currentTarget.style.background="var(--bg0)"}>
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:8,marginBottom:6}}>
+                  <div style={{fontSize:13,fontWeight:500,lineHeight:1.3}}>{a.acao}</div>
+                  <Badge st={st} sm/>
+                </div>
+                <div style={{fontSize:11,color:"var(--t1)",marginBottom:8}}>
+                  {a.responsavel&&<span>👤 {a.responsavel}</span>}
+                  {a.prazo&&<span style={{marginLeft:8}}>📅 {a.prazo}</span>}
+                </div>
+                {/* mini indicadores */}
+                <div style={{display:"flex",flexWrap:"wrap",gap:4,marginBottom:8}}>
+                  {a.indicadores.slice(0,3).map((ind,ii)=>{
+                    const pts=lancamentos[`${a.id}::${ind.nome}`]||[];
+                    const last=pts.length?pts[pts.length-1].value:null;
+                    return<span key={ii} style={{fontSize:10,background:"var(--bg2)",borderRadius:4,padding:"2px 7px",color:"var(--t1)"}}>
+                      {ind.nome}: <strong>{last!=null?fNum(last):"—"}</strong> {ind.unidade}
+                    </span>;
+                  })}
+                  {a.indicadores.length>3&&<span style={{fontSize:10,color:"var(--t2)"}}>+{a.indicadores.length-3} mais</span>}
+                </div>
+                {avgP!=null&&<Bar p={avgP} h={4}/>}
+                {lastDate&&<div style={{fontSize:10,color:"var(--t2)",marginTop:6}}>último dado: {diaAnterior(lastDate)}</div>}
+                <div style={{fontSize:11,color:"var(--blue)",marginTop:4}}>Ver detalhes →</div>
+              </div>;
+            })}
+            {acoesDobj.length===0&&<div style={{fontSize:12,color:"var(--t2)",padding:"8px 0"}}>Nenhuma ação cadastrada para este objetivo.</div>}
+          </div>
+        </div>;
+      })}
+
+      {objetivos.length===0&&<div className="card" style={{textAlign:"center",padding:"40px",color:"var(--t2)"}}>
+        <div style={{fontSize:14,marginBottom:8}}>Nenhum objetivo encontrado</div>
+        <div style={{fontSize:12}}>Verifique se a aba "Objetivos" existe na planilha com o formato correto.</div>
+      </div>}
+    </div>
+  </div>;
+}
+
+function Topbar({lastSync,syncing,onSync,onConfig}){
+  return<div style={{background:"var(--bg0)",borderBottom:"0.5px solid var(--bd)",padding:"0 20px",
+    display:"flex",alignItems:"center",justifyContent:"space-between",height:52,position:"sticky",top:0,zIndex:10}}>
+    <div style={{display:"flex",alignItems:"center",gap:10}}>
+      <span style={{fontSize:10,letterSpacing:1,textTransform:"uppercase",color:"var(--t2)"}}>War Room</span>
+      <span style={{fontSize:13,fontWeight:500}}>OKR · Plano de Ações</span>
+    </div>
+    <div style={{display:"flex",alignItems:"center",gap:10}}>
+      <span style={{fontSize:11,color:"var(--t2)"}}>
+        {syncing?"Atualizando...":lastSync?`↻ ${lastSync.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}`:""}
+      </span>
+      <button onClick={onSync} disabled={syncing} style={{fontSize:11,padding:"4px 10px"}}>Sync</button>
+      <button onClick={onConfig} style={{fontSize:11,padding:"4px 10px",color:"var(--t1)"}}>Trocar planilha</button>
+    </div>
+  </div>;
+}
+
+// ── App ───────────────────────────────────────────────────────────────────────
+function App(){
+  const[screen,setScreen]=useState("config");
+  const[state,setState]=useState(null);
+  const[lastSync,setLastSync]=useState(null);
+  const[syncing,setSyncing]=useState(false);
+  const credsRef=useRef(null);
+  const intRef=useRef(null);
+
+  async function load(url,key,macroTab){
+    const id=extractId(url);
+    const[objRows,acaoRows,lancRows,macroRows]=await Promise.all([
+      fetchRange(id,key,"Objetivos!A:E"),
+      fetchRange(id,key,"Ações!A:F"),
+      fetchRange(id,key,"Lançamentos!A:D"),
+      fetchRange(id,key,`${macroTab}!A1:ZZ300`),
+    ]);
+    const objetivos=parseObjetivos(objRows);
+    const acoes=parseAcoes(acaoRows);
+    const lancamentos=parseLancamentos(lancRows);
+    const macro=parseMacro(macroRows);
+    setState({objetivos,acoes,lancamentos,macro});
+    setLastSync(new Date());
+  }
+
+  async function handleLoad(url,key,tab){
+    await load(url,key,tab);
+    credsRef.current={url,key,tab};
+    setScreen("dashboard");
+    if(intRef.current)clearInterval(intRef.current);
+    intRef.current=setInterval(async()=>{
+      setSyncing(true);
+      try{await load(url,key,tab);}catch(e){}finally{setSyncing(false);}
+    },60000);
+  }
+
+  async function handleSync(){
+    if(!credsRef.current)return;
+    setSyncing(true);
+    try{await load(credsRef.current.url,credsRef.current.key,credsRef.current.tab);}
+    catch(e){}finally{setSyncing(false);}
+  }
+
+  function loadDemo(){
+    const dates14=Array.from({length:14},(_,i)=>{const d=new Date("2026-03-14");d.setDate(d.getDate()+i);return d.toLocaleDateString("pt-BR");});
+    const mk=(s,e,n=0.08)=>Array.from({length:14},(_,i)=>parseFloat((s+(e-s)*(i/13)+s*n*(Math.random()-.5)*2).toFixed(1)));
+
+    // macro simulada
+    const macroSeries={};
+    const addM=(k,l,vals)=>{macroSeries[k]={label:l,vals,dates:dates14};};
+    addM("mqls x op","MQLs x OP",mk(19.62,26.38));
+    addM("% conectado geral","% conectado Geral",mk(12,17));
+    addM("mrr churn rate","MRR Churn Rate",mk(11.56,6.44));
+    addM("% entregue","% entregue",mk(65,87));
+
+    const lancamentos={};
+    const addL=(acaoId,ind,vals)=>{
+      const k=`${acaoId}::${ind}`;
+      lancamentos[k]=dates14.map((d,i)=>({date:d,value:vals[i]}));
+    };
+    // SMS
+    addL("A1","Msgs enviadas",mk(800,5200));
+    addL("A1","Read rate (%)",mk(14,28));
+    addL("A1","CTR (%)",mk(2,8));
+    // Telefonia
+    addL("A2","% conectado",mk(12,19));
+    addL("A2","Ligações realizadas",mk(400,650));
+    addL("A2","% produtivas",mk(68,81));
+    // WhatsApp ativo
+    addL("A3","Msgs entregues",mk(200,980));
+    addL("A3","Replied CTR (%)",mk(10,32));
+    // Churn onboarding
+    addL("A4","Sessões D3",mk(30,72));
+    addL("A4","Ativação D7 (%)",mk(34,58));
+
+    setState({
+      objetivos:[
+        {id:"O1",objetivo:"Aumentar taxa de MQL para Oportunidade",krNome:"MQLs x OP",meta:28,responsavel:"Fabio"},
+        {id:"O2",objetivo:"Reduzir churn mensal",krNome:"MRR Churn Rate",meta:5,responsavel:"Victor"},
+      ],
+      acoes:[
+        {id:"A1",objId:"O1",acao:"Disparar SMS para leads frios",responsavel:"Rayan",prazo:"2026-05-01",
+          indicadores:[{nome:"Msgs enviadas",meta:6000,unidade:"un"},{nome:"Read rate (%)",meta:30,unidade:"%"},{nome:"CTR (%)",meta:10,unidade:"%"}]},
+        {id:"A2",objId:"O1",acao:"Novas rotas de telefonia para aumentar conexão",responsavel:"Fabio",prazo:"2026-04-15",
+          indicadores:[{nome:"% conectado",meta:20,unidade:"%"},{nome:"Ligações realizadas",meta:700,unidade:"un"},{nome:"% produtivas",meta:80,unidade:"%"}]},
+        {id:"A3",objId:"O1",acao:"Ativação de WhatsApp ativo para MQLs D+2",responsavel:"Rayan",prazo:"2026-04-30",
+          indicadores:[{nome:"Msgs entregues",meta:1000,unidade:"un"},{nome:"Replied CTR (%)",meta:35,unidade:"%"}]},
+        {id:"A4",objId:"O2",acao:"Onboarding guiado para reduzir churn precoce",responsavel:"Victor",prazo:"2026-06-01",
+          indicadores:[{nome:"Sessões D3",meta:80,unidade:"un"},{nome:"Ativação D7 (%)",meta:60,unidade:"%"}]},
+      ],
+      lancamentos,
+      macro:{series:macroSeries,dates:dates14},
+    });
+    setLastSync(new Date());
+    setScreen("dashboard");
+  }
+
+  if(screen==="config")return<Config onLoad={handleLoad} onDemo={loadDemo}/>;
+  if(screen==="dashboard"&&state)return<Dashboard {...state} lastSync={lastSync} syncing={syncing} onSync={handleSync} onConfig={()=>setScreen("config")}/>;
+  return null;
 }
 
 ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
